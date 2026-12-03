@@ -10,7 +10,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// vexFormats are the VEX formats the API writes.
+// vexFormats are the VEX formats the API writes; a copy of VexFormat in the API's vex.types.ts.
 var vexFormats = []string{"openvex", "cyclonedx"}
 
 func newVEXCmd() *cobra.Command {
