@@ -63,10 +63,12 @@ codeclarity licenses --workspace .           # the licenses of an analysis and t
 codeclarity explain lodash@4.17.20           # one dependency and the graph that leads to it
 codeclarity fix-next --limit 5               # the organization's upgrades that fix the most first
 codeclarity vuln CVE-2021-23337              # a vulnerability and the organization's projects it affects
+codeclarity vex --project <id> --format openvex > vex.json   # the project's VEX document, as the API writes it
 ```
 
 `analyses` defaults to the last analysis's project; `licenses` and `explain` to the last analysis, or take
-`--project` and `--analysis`.
+`--project` and `--analysis`. `vex` states `--project`'s current analysis unless `--analysis` names one, and the
+last analysis without `--project`.
 
 ## Contributing
 

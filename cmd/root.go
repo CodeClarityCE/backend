@@ -1,5 +1,5 @@
 // Package cmd holds the CLI commands: login, logout, version, analyze and results for a CI pipeline,
-// and analyses, licenses, explain, fix-next and vuln to read results with a read token.
+// and analyses, licenses, explain, fix-next, vuln and vex to read results with a read token.
 package cmd
 
 import (
@@ -37,7 +37,7 @@ func newRootCmd(stdout, stderr io.Writer) *cobra.Command {
 
 Read more of the results, with a read token:
 
-  codeclarity analyses | licenses | explain <name@version> | fix-next | vuln <id>
+  codeclarity analyses | licenses | explain <name@version> | fix-next | vuln <id> | vex
 
 Log in with an Organization token, from --token or CODECLARITY_TOKEN.`,
 		SilenceUsage:  true,
@@ -47,7 +47,7 @@ Log in with an Organization token, from --token or CODECLARITY_TOKEN.`,
 	root.SetOut(stdout)
 	root.SetErr(stderr)
 	root.AddCommand(newVersionCmd(), newLoginCmd(), newLogoutCmd(), newAnalyzeCmd(), newResultsCmd(),
-		newAnalysesCmd(), newLicensesCmd(), newExplainCmd(), newFixNextCmd(), newVulnCmd())
+		newAnalysesCmd(), newLicensesCmd(), newExplainCmd(), newFixNextCmd(), newVulnCmd(), newVEXCmd())
 	return root
 }
 
