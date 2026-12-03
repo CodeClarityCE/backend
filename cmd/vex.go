@@ -11,7 +11,7 @@ import (
 )
 
 // vexFormats are the VEX formats the API writes.
-var vexFormats = []string{"openvex"}
+var vexFormats = []string{"openvex", "cyclonedx"}
 
 func newVEXCmd() *cobra.Command {
 	var project, analysis, format string
@@ -22,7 +22,8 @@ func newVEXCmd() *cobra.Command {
 analysis, or the one --analysis names. Without --project, the analysis the last analyze
 started.
 
-  codeclarity vex --project <project id> --format openvex > shop.openvex.json`,
+  codeclarity vex --project <project id> --format openvex > shop.openvex.json
+  codeclarity vex --project <project id> --format cyclonedx > shop.cyclonedx.json`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if !slices.Contains(vexFormats, format) {

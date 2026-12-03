@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"encoding/json"
+	"os"
 	"reflect"
 	"regexp"
 	"strings"
@@ -151,5 +152,37 @@ func TestResultsWriteAnEmptyBOMForAnAnalysisWithNoDependencies(t *testing.T) {
 
 	if got.code != 0 || !strings.Contains(got.stdout, `"components": []`) {
 		t.Fatalf("got %+v", got)
+	}
+}
+
+// TestResultsCycloneDXComponentsMatchTheAPIsVEX serves the fixture analysis the API suite also
+// seeds (api test/integration/fixtures/vex/cyclonedx-components.json), so the CLI's SBOM and the
+// API's CycloneDX VEX name the same components.
+func TestResultsCycloneDXComponentsMatchTheAPIsVEX(t *testing.T) {
+	raw, err := os.ReadFile("testdata/cyclonedx-components.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fixture struct {
+		SBOM       map[string][]map[string]any `json:"sbom"`
+		Components []map[string]any            `json:"components"`
+	}
+	if err := json.Unmarshal(raw, &fixture); err != nil {
+		t.Fatal(err)
+	}
+	api := newFakeAPI(t)
+	api.sbom = fixture.SBOM
+	loggedIn(t, api, readToken)
+
+	got := run(t, "results", "--project", "project-1", "--analysis", "analysis-1", "--format", "cyclonedx")
+
+	var bom struct {
+		Components []map[string]any `json:"components"`
+	}
+	if got.code != 0 || json.Unmarshal([]byte(got.stdout), &bom) != nil {
+		t.Fatalf("got %+v", got)
+	}
+	if !reflect.DeepEqual(bom.Components, fixture.Components) {
+		t.Fatalf("components %v\nwant %v", bom.Components, fixture.Components)
 	}
 }
