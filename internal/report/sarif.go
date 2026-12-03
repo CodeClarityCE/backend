@@ -34,12 +34,27 @@ type sarifRule struct {
 }
 
 type sarifResult struct {
-	RuleID              string            `json:"ruleId"`
-	RuleIndex           int               `json:"ruleIndex"`
-	Level               string            `json:"level"`
-	Message             sarifText         `json:"message"`
-	Locations           []any             `json:"locations"`
-	PartialFingerprints map[string]string `json:"partialFingerprints"`
+	RuleID              string             `json:"ruleId"`
+	RuleIndex           int                `json:"ruleIndex"`
+	Level               string             `json:"level"`
+	Message             sarifText          `json:"message"`
+	Locations           []any              `json:"locations"`
+	PartialFingerprints map[string]string  `json:"partialFingerprints"`
+	Suppressions        []sarifSuppression `json:"suppressions,omitempty"`
+}
+
+type sarifSuppression struct {
+	Kind          string `json:"kind"`
+	Status        string `json:"status"`
+	Justification string `json:"justification"`
+}
+
+// suppressions marks an excepted entry's result as accepted, naming the exception's kind and statement.
+func suppressions(a Affected) []sarifSuppression {
+	if a.Exception == nil {
+		return nil
+	}
+	return []sarifSuppression{{Kind: "external", Status: "accepted", Justification: a.Exception.Kind + ": " + a.Exception.Statement}}
 }
 
 // level is the SARIF level of a severity class.
@@ -135,6 +150,7 @@ func writeSARIF(w io.Writer, r Report, o Options) error {
 					"region":           map[string]any{"startLine": 1, "startColumn": 1, "endLine": 1, "endColumn": 2},
 				}}},
 				PartialFingerprints: map[string]string{"primaryLocationLineHash": fingerprint(f.ID, a, o.Manifest)},
+				Suppressions:        suppressions(a),
 			})
 		}
 	}

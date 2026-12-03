@@ -11,6 +11,8 @@ import (
 	"testing"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
+
+	"codeclarity.io/internal/api"
 )
 
 // The SARIF 2.1.0 schemas in testdata, pinned by hash: the OASIS standard
@@ -25,11 +27,11 @@ func sample() Report {
 	return Report{
 		OrganizationID: "org-1", ProjectID: "project-1", AnalysisID: "analysis-1", Status: "completed",
 		Findings: []Finding{
-			{ID: "CVE-2024-0001", Severity: "critical", Score: 9.8, Description: "Prototype pollution in lodash.", Affected: []Affected{{"lodash", "4.17.20"}}},
-			{ID: "GHSA-w9mr-4mfr-499f", Severity: "high", Score: 7.5, Description: "ms is vulnerable to ReDoS. " + strings.Repeat("x", 2000), Affected: []Affected{{"ms", "0.7.1"}, {"ms", "0.7.0"}}},
-			{ID: "CVE-2024-0003", Severity: "medium", Score: 5, Description: "", Affected: []Affected{{"axios", "0.21.1"}}},
-			{ID: "CVE-2024-0004", Severity: "low", Score: 2, Description: "Low.", Affected: []Affected{{"debug", "2.6.8"}}},
-			{ID: "CVE-2024-0005", Severity: "none", Score: 0, Description: "None.", Affected: []Affected{{"qs", "6.5.1"}}},
+			{ID: "CVE-2024-0001", Severity: "critical", Score: 9.8, Description: "Prototype pollution in lodash.", Affected: []Affected{{Package: "lodash", Version: "4.17.20"}}},
+			{ID: "GHSA-w9mr-4mfr-499f", Severity: "high", Score: 7.5, Description: "ms is vulnerable to ReDoS. " + strings.Repeat("x", 2000), Affected: []Affected{{Package: "ms", Version: "0.7.1"}, {Package: "ms", Version: "0.7.0", Exception: &api.Exception{ID: "e-1", Kind: "false_positive", Statement: "Not this ms."}}}},
+			{ID: "CVE-2024-0003", Severity: "medium", Score: 5, Description: "", Affected: []Affected{{Package: "axios", Version: "0.21.1"}}},
+			{ID: "CVE-2024-0004", Severity: "low", Score: 2, Description: "Low.", Affected: []Affected{{Package: "debug", Version: "2.6.8"}}},
+			{ID: "CVE-2024-0005", Severity: "none", Score: 0, Description: "None.", Affected: []Affected{{Package: "qs", Version: "6.5.1"}}},
 		},
 	}
 }

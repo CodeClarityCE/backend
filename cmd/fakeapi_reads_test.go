@@ -73,3 +73,11 @@ func (f *fakeAPI) replyVulnerability(w http.ResponseWriter, id string) {
 		"projects": []map[string]any{{"project_id": "project-1", "project_name": "shop-front"}},
 	}})
 }
+
+// replyVEX serves fakeVEX as the API writes it, and records the query.
+func (f *fakeAPI) replyVEX(w http.ResponseWriter, r *http.Request) {
+	f.vexQuery = r.URL.RawQuery
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="shop-front.openvex.json"`)
+	_, _ = w.Write([]byte(fakeVEX))
+}

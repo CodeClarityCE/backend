@@ -49,10 +49,13 @@ codeclarity results --format sarif --fail-on high > codeclarity.sarif
   first line of `--manifest` (by default the first of `package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`,
   `composer.lock`, `package.json`, `composer.json` in the working directory, which should be the repository root).
   Upload it with `github/codeql-action/upload-sarif`.
+- Excepted findings stay in the output with their exception: JSON adds `exception` to each affected entry it applies to,
+  and SARIF gives those results a suppression (`status: accepted`, justification `<kind>: <statement>`).
 - `--format cyclonedx` prints the analysis's SBOM as CycloneDX 1.6 JSON instead, with every workspace unless
   `--workspace` names one; `--component-name` and `--component-version` name the analysed software in it.
 - `results --fail-on <severity>` (`critical`, `high`, `medium`, `low` or `none`) still prints every finding, then exits
-  with code 3 when one is at or above that severity. Every other error exits with code 1.
+  with code 3 when one is at or above that severity and has an affected entry no exception applies to. Every other
+  error exits with code 1.
 - An instance with a private CA: point `SSL_CERT_FILE` at the CA certificate.
 
 A token of scope `read` is enough for `results` and for these commands, which print the API's answer as JSON:
@@ -63,10 +66,12 @@ codeclarity licenses --workspace .           # the licenses of an analysis and t
 codeclarity explain lodash@4.17.20           # one dependency and the graph that leads to it
 codeclarity fix-next --limit 5               # the organization's upgrades that fix the most first
 codeclarity vuln CVE-2021-23337              # a vulnerability and the organization's projects it affects
+codeclarity vex --project <id> --format openvex > vex.json   # the project's VEX document (openvex or cyclonedx), as the API writes it
 ```
 
 `analyses` defaults to the last analysis's project; `licenses` and `explain` to the last analysis, or take
-`--project` and `--analysis`.
+`--project` and `--analysis`. `vex` states `--project`'s current analysis unless `--analysis` names one, and the
+last analysis without `--project`.
 
 ## Contributing
 

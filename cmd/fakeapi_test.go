@@ -31,6 +31,8 @@ type fakeAPI struct {
 	// statuses the next analysis reports, one per poll; the last one repeats.
 	statuses []string
 	findings []map[string]any
+	// beforeExceptions serves findings as an API without exceptions did: no show_excepted, no excepted.
+	beforeExceptions bool
 	// sbom holds each workspace's dependencies; nil answers 404, as an analysis with no SBOM does.
 	sbom map[string][]map[string]any
 	// What the CLI sent.
@@ -42,6 +44,7 @@ type fakeAPI struct {
 	// What the read commands get: licenses two per page, and the query fix-next was asked with.
 	licenses     []map[string]any
 	fixNextQuery string
+	vexQuery     string
 }
 
 func newFakeAPI(t *testing.T) *fakeAPI {
@@ -122,6 +125,11 @@ func (f *fakeAPI) serve(w http.ResponseWriter, r *http.Request) {
 		f.replyFixNext(w, r)
 	case r.Method == http.MethodGet && strings.HasPrefix(path, "/vulnerabilities/"):
 		f.replyVulnerability(w, strings.TrimPrefix(path, "/vulnerabilities/"))
+	case r.Method == http.MethodGet && path == "/projects/project-1/vex":
+		f.replyVEX(w, r)
+	case r.Method == http.MethodGet && path == "/projects/project-empty/vex":
+		reply(w, 409, map[string]any{"status_code": 409, "status": "failure", "error_code": "VexAnalysisNotAvailable",
+			"error_message": "The project has no analysis with stored vulnerability results to state."})
 	case r.Method == http.MethodGet && strings.HasPrefix(path, "/projects/project-1/analysis/analysis-1/sbom"):
 		f.replySBOM(w, r, strings.TrimPrefix(path, "/projects/project-1/analysis/analysis-1/sbom"))
 	default:
@@ -152,15 +160,54 @@ func (f *fakeAPI) receiveChunk(w http.ResponseWriter, r *http.Request) {
 
 // replyFindings serves the findings two per page, so the CLI must read every page.
 func (f *fakeAPI) replyFindings(w http.ResponseWriter, r *http.Request) {
+	findings := f.findings
+	if !f.beforeExceptions {
+		findings = shownFindings(f.findings, r.URL.Query().Get("show_excepted") == "true")
+	}
 	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
 	const perPage = 2
-	pages := max(1, (len(f.findings)+perPage-1)/perPage)
-	start := min(page*perPage, len(f.findings))
-	end := min(start+perPage, len(f.findings))
+	pages := max(1, (len(findings)+perPage-1)/perPage)
+	start := min(page*perPage, len(findings))
+	end := min(start+perPage, len(findings))
 	reply(w, 200, map[string]any{
-		"data": f.findings[start:end], "page": page, "total_pages": pages,
-		"total_entries": len(f.findings), "entries_per_page": perPage,
+		"data": findings[start:end], "page": page, "total_pages": pages,
+		"total_entries": len(findings), "entries_per_page": perPage,
 	})
+}
+
+// shownFindings applies exceptions as the API does: excepted entries are dropped unless shown,
+// and a shown finding is marked excepted when every entry is.
+func shownFindings(findings []map[string]any, showExcepted bool) []map[string]any {
+	shown := []map[string]any{}
+	for _, f := range findings {
+		affected, _ := f["Affected"].([]map[string]any)
+		if affected == nil {
+			shown = append(shown, f)
+			continue
+		}
+		kept := []map[string]any{}
+		excepted := 0
+		for _, a := range affected {
+			if _, ok := a["exception"]; ok {
+				excepted++
+				if !showExcepted {
+					continue
+				}
+			}
+			kept = append(kept, a)
+		}
+		if len(kept) == 0 {
+			continue
+		}
+		out := map[string]any{}
+		for k, v := range f {
+			out[k] = v
+		}
+		out["Affected"] = kept
+		out["excepted"] = excepted == len(affected)
+		shown = append(shown, out)
+	}
+	return shown
 }
 
 // uploadedFiles lists the files inside the uploaded archive.

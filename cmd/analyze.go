@@ -222,7 +222,8 @@ func pluginConfig(analyzer api.Analyzer, org, projectID, branch string) map[stri
 			case strings.HasSuffix(plugin.Name, "-sbom"):
 				config[plugin.Name] = map[string]any{"branch": branch, "project": source}
 			case vulnPlugins[plugin.Name]:
-				config["vuln-finder"] = map[string]any{"vulnerabilityPolicy": []string{}}
+				// Its only option, vulnerability policies, is retired.
+				continue
 			case licensePlugins[plugin.Name]:
 				config["license-finder"] = map[string]any{"licensePolicy": []string{}}
 			case plugin.Name == "codeql":
