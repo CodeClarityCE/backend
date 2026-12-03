@@ -38,8 +38,12 @@ func newResultsCmd() *cobra.Command {
 by --project and --analysis. --format cyclonedx writes the analysis's SBOM instead, of
 every workspace unless --workspace names one.
 
+Excepted findings are printed with their exception: JSON adds it to each affected entry
+it applies to, and SARIF marks those results as suppressions.
+
 With --fail-on, it still prints every finding, then exits with code 3 when one is at or
-above that severity. Any other error exits with code 1.
+above that severity and has an affected entry no exception applies to. Any other error
+exits with code 1.
 
   codeclarity results --format json > findings.json
   codeclarity results --format sarif --fail-on high > codeclarity.sarif
