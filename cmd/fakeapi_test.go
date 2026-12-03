@@ -44,6 +44,7 @@ type fakeAPI struct {
 	// What the read commands get: licenses two per page, and the query fix-next was asked with.
 	licenses     []map[string]any
 	fixNextQuery string
+	vexQuery     string
 }
 
 func newFakeAPI(t *testing.T) *fakeAPI {
@@ -124,6 +125,11 @@ func (f *fakeAPI) serve(w http.ResponseWriter, r *http.Request) {
 		f.replyFixNext(w, r)
 	case r.Method == http.MethodGet && strings.HasPrefix(path, "/vulnerabilities/"):
 		f.replyVulnerability(w, strings.TrimPrefix(path, "/vulnerabilities/"))
+	case r.Method == http.MethodGet && path == "/projects/project-1/vex":
+		f.replyVEX(w, r)
+	case r.Method == http.MethodGet && path == "/projects/project-empty/vex":
+		reply(w, 409, map[string]any{"status_code": 409, "status": "failure", "error_code": "VexAnalysisNotAvailable",
+			"error_message": "The project has no analysis with stored vulnerability results to state."})
 	case r.Method == http.MethodGet && strings.HasPrefix(path, "/projects/project-1/analysis/analysis-1/sbom"):
 		f.replySBOM(w, r, strings.TrimPrefix(path, "/projects/project-1/analysis/analysis-1/sbom"))
 	default:
