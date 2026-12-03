@@ -64,3 +64,17 @@ func TestVEXRefusesAnUnknownFormatAndAnAnalysisWithoutItsProject(t *testing.T) {
 		t.Errorf("called the API %d times", n)
 	}
 }
+
+func TestVEXAsksTheAPIForCycloneDX(t *testing.T) {
+	api := newFakeAPI(t)
+	loggedIn(t, api, readToken)
+
+	got := run(t, "vex", "--project", "project-1", "--analysis", "analysis-1", "--format", "cyclonedx")
+
+	if got.code != 0 || got.stdout != fakeVEX {
+		t.Fatalf("got %+v", got)
+	}
+	if api.vexQuery != "analysis_id=analysis-1&format=cyclonedx" {
+		t.Errorf("asked for %q", api.vexQuery)
+	}
+}
