@@ -36,6 +36,8 @@ type Finding struct {
 type Affected struct {
 	Package string `json:"package"`
 	Version string `json:"version"`
+	// Exception is the active exception this entry is excepted by, if any.
+	Exception *api.Exception `json:"exception,omitempty"`
 }
 
 // New builds a report from the API's findings, keeping their order.
@@ -53,7 +55,7 @@ func New(org, project string, analysis api.Analysis, findings []api.Finding) Rep
 			out.Severity = "none"
 		}
 		for _, a := range f.Affected {
-			out.Affected = append(out.Affected, Affected{Package: a.Dependency, Version: a.Version})
+			out.Affected = append(out.Affected, Affected{Package: a.Dependency, Version: a.Version, Exception: a.Exception})
 		}
 		r.Findings = append(r.Findings, out)
 	}
@@ -80,15 +82,28 @@ func CheckSeverity(severity string) error {
 	return nil
 }
 
-// AtOrAbove counts the findings at or above a severity class.
+// AtOrAbove counts the findings at or above a severity class that have an unexcepted entry.
 func (r Report) AtOrAbove(severity string) int {
 	n := 0
 	for _, f := range r.Findings {
-		if rank(f.Severity) <= rank(severity) {
+		if rank(f.Severity) <= rank(severity) && !f.excepted() {
 			n++
 		}
 	}
 	return n
+}
+
+// excepted is true when every affected entry has an exception.
+func (f Finding) excepted() bool {
+	if len(f.Affected) == 0 {
+		return false
+	}
+	for _, a := range f.Affected {
+		if a.Exception == nil {
+			return false
+		}
+	}
+	return true
 }
 
 // Options are what a format needs beyond the report.

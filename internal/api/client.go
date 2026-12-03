@@ -277,10 +277,24 @@ type Severity struct {
 	Class string  `json:"SeverityClass"`
 }
 
+// Exception is the active exception an affected dependency is excepted by.
+type Exception struct {
+	ID            string  `json:"id"`
+	Kind          string  `json:"kind"`
+	Justification *string `json:"justification"`
+	Statement     string  `json:"statement"`
+	ExternalURL   *string `json:"external_url"`
+	ExpiresOn     *string `json:"expires_on"`
+	CreatedByName *string `json:"created_by_name"`
+	CreatedOn     string  `json:"created_on"`
+}
+
 // Affected is a dependency a finding affects.
 type Affected struct {
 	Dependency string `json:"AffectedDependency"`
 	Version    string `json:"AffectedVersion"`
+	// Exception is nil when no exception applies, or when the API predates exceptions.
+	Exception *Exception `json:"exception,omitempty"`
 }
 
 // Finding is one vulnerability of an analysis, with every dependency it affects.
@@ -291,8 +305,8 @@ type Finding struct {
 	Description   string     `json:"Description"`
 }
 
-// Findings lists every vulnerability an analysis found in a workspace.
+// Findings lists every vulnerability an analysis found in a workspace, excepted ones included.
 func (c *Client) Findings(ctx context.Context, org, project, analysis, workspace string) ([]Finding, error) {
 	path := orgPath(org, "projects", project, "analysis", analysis, "vulnerabilities")
-	return all[Finding](ctx, c, path, url.Values{"workspace": {workspace}})
+	return all[Finding](ctx, c, path, url.Values{"workspace": {workspace}, "show_excepted": {"true"}})
 }
