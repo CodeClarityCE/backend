@@ -99,7 +99,6 @@ func TestAnalyzeConfiguresThePluginsAsTheWebAppDoes(t *testing.T) {
 		"branch":      "main",
 		"config": map[string]any{
 			"js-sbom":        map[string]any{"branch": "main", "project": fakeOrg + "/projects/project-1/main"},
-			"vuln-finder":    map[string]any{"vulnerabilityPolicy": []any{}},
 			"license-finder": map[string]any{"licensePolicy": []any{}},
 		},
 	}
@@ -246,7 +245,6 @@ func TestAnalyzeALinkedProjectOnItsDefaultBranchWithoutUploading(t *testing.T) {
 		"branch":      "develop",
 		"config": map[string]any{
 			"js-sbom":        map[string]any{"branch": "develop", "project": fakeOrg + "/projects/" + linkedProject + "/develop"},
-			"vuln-finder":    map[string]any{"vulnerabilityPolicy": []any{}},
 			"license-finder": map[string]any{"licensePolicy": []any{}},
 		},
 	}
