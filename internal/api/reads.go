@@ -61,3 +61,15 @@ func (c *Client) DependencyGraph(ctx context.Context, org, project, analysis, wo
 	path := orgPath(org, "projects", project, "analysis", analysis, "sbom", "dependency", "graph")
 	return c.getData(ctx, path, url.Values{"workspace": {workspace}, "dependency": {dependency}})
 }
+
+// VEX returns the VEX document of a project's analysis, or of its current one when analysis is
+// empty, exactly as the API wrote it.
+func (c *Client) VEX(ctx context.Context, org, project, analysis, format string) ([]byte, error) {
+	query := url.Values{"format": {format}}
+	if analysis != "" {
+		query.Set("analysis_id", analysis)
+	}
+	var doc json.RawMessage
+	err := c.do(ctx, http.MethodGet, orgPath(org, "projects", project, "vex"), query, nil, "", &doc)
+	return doc, err
+}
