@@ -16,6 +16,7 @@ use (
 	./services/notifier
 	./services/packageFollower
 	./services/scheduler
+	./services/ai-scan
 
 	./utilities/amqp-helper
 	./utilities/boilerplates
