@@ -284,7 +284,7 @@ func waitFor(ctx context.Context, cmd *cobra.Command, client *api.Client, org, p
 }
 
 // waitForExceptions polls a succeeded analysis until exceptions apply to it. When exceptionsTimeout
-// runs out it only warns on stderr. An API that does not report it is not waited for.
+// runs out or the read is refused, it only warns on stderr. An API that does not report it is not waited for.
 func waitForExceptions(cmd *cobra.Command, client *api.Client, org, projectID string, analysis api.Analysis) {
 	applied := analysis.ExceptionsApplied
 	if applied == nil || *applied {
@@ -293,19 +293,35 @@ func waitForExceptions(cmd *cobra.Command, client *api.Client, org, projectID st
 	ctx, cancel := context.WithTimeout(cmd.Context(), exceptionsTimeout)
 	defer cancel()
 	fmt.Fprintf(cmd.ErrOrStderr(), "Analysis %s: waiting for exceptions to apply\n", analysis.ID)
-	for {
+	// The error of the last read, nil when it was answered.
+	var readErr error
+	for ctx.Err() == nil && !refused(readErr) {
 		select {
 		case <-ctx.Done():
-			fmt.Fprintf(cmd.ErrOrStderr(), "Warning: exceptions do not apply to analysis %s yet after %s, so excepted vulnerabilities may still be counted\n", analysis.ID, exceptionsTimeout)
-			return
+			continue
 		case <-time.After(pollFirst):
 		}
-		// A failed read is tried again until the time runs out.
 		latest, err := client.Analysis(ctx, org, projectID, analysis.ID)
 		if err == nil && latest.ExceptionsApplied != nil && *latest.ExceptionsApplied {
 			return
 		}
+		// A read cut off by the limit says less than the failure before it.
+		if readErr == nil || ctx.Err() == nil {
+			readErr = err
+		}
 	}
+	if readErr != nil {
+		fmt.Fprintf(cmd.ErrOrStderr(), "Warning: could not read whether exceptions apply to analysis %s, so excepted vulnerabilities may still be counted: %v\n", analysis.ID, readErr)
+		return
+	}
+	fmt.Fprintf(cmd.ErrOrStderr(), "Warning: exceptions do not apply to analysis %s yet after %s, so excepted vulnerabilities may still be counted\n", analysis.ID, exceptionsTimeout)
+}
+
+// refused reports whether the API answered with a client error that trying again does not fix.
+func refused(err error) bool {
+	var answer *api.Error
+	return errors.As(err, &answer) && answer.Status < 500 &&
+		answer.Status != http.StatusTooManyRequests && answer.Status != http.StatusRequestTimeout
 }
 
 func finished(status string) bool {

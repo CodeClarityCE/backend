@@ -2,6 +2,9 @@ package cmd
 
 import (
 	"encoding/json"
+	"fmt"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -138,15 +141,100 @@ func TestAFailedAnalysisIsNotWaitedFor(t *testing.T) {
 	}
 }
 
-func TestAFailedReadDoesNotEndTheWaitForExceptions(t *testing.T) {
+func TestReadsThatMayRecoverAreTriedAgain(t *testing.T) {
 	api := newFakeAPI(t)
 	api.applied = []bool{false, true}
-	api.failedReads = 1
+	api.failedReads = []int{502, 429, 408, 503}
 	loggedIn(t, api, goodToken)
 
 	got := run(t, "analyze", project(t))
 
-	if got.code != 0 || strings.Contains(got.stderr, "Warning") || api.count("GET", analysisRoute) != 3 {
+	if got.code != 0 || strings.Contains(got.stderr, "Warning") || api.count("GET", analysisRoute) != 6 {
 		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestARefusedReadEndsTheWaitForExceptionsAtOnce(t *testing.T) {
+	for _, status := range []int{401, 403, 404} {
+		t.Run(strconv.Itoa(status), func(t *testing.T) {
+			api := newFakeAPI(t)
+			api.applied = []bool{false, true}
+			api.failedReads = []int{status}
+			loggedIn(t, api, goodToken)
+
+			got := run(t, "analyze", project(t))
+
+			// The analysis did succeed.
+			if got.code != 0 || !strings.Contains(got.stdout, `"status":"completed"`) {
+				t.Fatalf("got %+v", got)
+			}
+			wantReadWarning(t, got, fmt.Sprintf("HTTP %d", status))
+			if n := api.count("GET", analysisRoute); n != 2 {
+				t.Fatalf("read the analysis %d times, want 2", n)
+			}
+		})
+	}
+}
+
+func TestResultsFailWithTheRealErrorWhenTheTokenIsRefused(t *testing.T) {
+	api := newFakeAPI(t)
+	api.applied = []bool{false}
+	api.failedReads = []int{401}
+	loggedIn(t, api, readToken)
+
+	got := run(t, "results", "--project", "project-1", "--analysis", "analysis-1")
+
+	if got.code != 1 || got.stdout != "" || !strings.Contains(got.stderr, "Error: reading the findings of analysis analysis-1: Not authenticated (HTTP 401") {
+		t.Fatalf("got %+v", got)
+	}
+	wantReadWarning(t, got, "HTTP 401")
+	if n := api.count("GET", analysisRoute); n != 2 {
+		t.Fatalf("read the analysis %d times, want 2", n)
+	}
+}
+
+func TestTheWarningNamesTheLastFailedReadWhenTimeRunsOut(t *testing.T) {
+	api := newFakeAPI(t)
+	api.applied = []bool{false}
+	api.failedReads = slices.Repeat([]int{502}, 1000)
+	loggedIn(t, api, goodToken)
+	shortExceptionsWait(t)
+
+	got := run(t, "analyze", project(t))
+
+	if got.code != 0 {
+		t.Fatalf("got %+v", got)
+	}
+	wantReadWarning(t, got, "HTTP 502")
+}
+
+func TestAReadThatHangsIsCutOffAtTheLimit(t *testing.T) {
+	api := newFakeAPI(t)
+	api.applied = []bool{false}
+	api.failedReads = []int{noAnswer}
+	loggedIn(t, api, goodToken)
+	shortExceptionsWait(t)
+	start := time.Now()
+
+	got := run(t, "analyze", project(t))
+
+	if took := time.Since(start); got.code != 0 || took > 10*time.Second {
+		t.Fatalf("got %+v after %s", got, took)
+	}
+	wantReadWarning(t, got, "deadline exceeded")
+	if n := api.count("GET", analysisRoute); n != 2 {
+		t.Fatalf("read the analysis %d times, want 2", n)
+	}
+}
+
+// wantReadWarning checks that stderr blames the failed read, not the exceptions, and hides the token.
+func wantReadWarning(t *testing.T, got result, cause string) {
+	t.Helper()
+	if !strings.Contains(got.stderr, "Warning: could not read whether exceptions apply") || !strings.Contains(got.stderr, cause) ||
+		strings.Contains(got.stderr, "do not apply") {
+		t.Fatalf("stderr %q does not name %s", got.stderr, cause)
+	}
+	if strings.Contains(got.stderr, goodToken) || strings.Contains(got.stderr, readToken) {
+		t.Fatalf("stderr shows the token: %q", got.stderr)
 	}
 }

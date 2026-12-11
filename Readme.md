@@ -43,7 +43,8 @@ codeclarity results --format sarif --fail-on high > codeclarity.sarif
   when the analysis fails or `--timeout` passes; `--no-wait` returns once the analysis has started.
 - Exceptions apply a few seconds after an analysis succeeds. `analyze` (unless `--no-wait`) and `results` wait for that,
   each for up to a minute on top of `--timeout`. If they still do not apply, the command warns on stderr that excepted
-  vulnerabilities may still be counted, and goes on. `results --format cyclonedx` without `--fail-on` does not wait, and
+  vulnerabilities may still be counted, and goes on. A refused read (such as HTTP 401) ends the wait at once, and
+  the warning names it. `results --format cyclonedx` without `--fail-on` does not wait, and
   neither command waits on an older instance that does not report whether exceptions apply.
 - `analyze --project <id>` analyses a project already on the instance, such as one linked from GitHub or GitLab,
   without uploading anything: on its default branch, or on `--branch`. The instance fetches the code.
