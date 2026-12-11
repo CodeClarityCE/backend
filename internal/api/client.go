@@ -13,6 +13,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -262,6 +263,43 @@ type Analysis struct {
 	Status string `json:"status"`
 	// ExceptionsApplied turns true shortly after a success; nil when the API predates it.
 	ExceptionsApplied *bool `json:"exceptions_applied"`
+	// Steps are kept as sent, so an unexpected shape does not fail the read.
+	Steps json.RawMessage `json:"steps"`
+}
+
+// SkippedFolder is a project folder an analysis found but did not analyse, and why.
+type SkippedFolder struct {
+	Path   string `json:"path"`
+	Reason string `json:"reason"`
+}
+
+// SkippedFolders lists the folders the analysis's steps skipped, each once. It is empty when the
+// API or the analysis predates them.
+func (a Analysis) SkippedFolders() []SkippedFolder {
+	// Decoding goes on past a value of another type, so errors are ignored.
+	var stages [][]struct{ Result json.RawMessage }
+	_ = json.Unmarshal(a.Steps, &stages)
+	var folders []SkippedFolder
+	for _, stage := range stages {
+		for _, step := range stage {
+			var result struct {
+				Skipped []SkippedFolder `json:"skipped_folders"`
+			}
+			_ = json.Unmarshal(step.Result, &result)
+			for _, folder := range result.Skipped {
+				if folder.Path == "" {
+					folder.Path = "unnamed folder"
+				}
+				if folder.Reason == "" {
+					folder.Reason = "no reason given"
+				}
+				if !slices.Contains(folders, folder) {
+					folders = append(folders, folder)
+				}
+			}
+		}
+	}
+	return folders
 }
 
 // Analysis returns an analysis of a project.

@@ -61,6 +61,11 @@ codeclarity results --format sarif --fail-on high > codeclarity.sarif
 - `results --fail-on <severity>` (`critical`, `high`, `medium`, `low` or `none`) still prints every finding, then exits
   with code 3 when one is at or above that severity and has an affected entry no exception applies to. Every other
   error exits with code 1.
+- An analysis can skip folders, such as one with a `package.json` but no lockfile, so findings may be missing.
+  `analyze`, `results`, `licenses` and `explain` then list the first 20 with their reasons on stderr. With `--fail-on`,
+  `results` also fails: with code 1, since code 3 means findings, or with code 3 when there are findings too.
+  `results --allow-skipped-folders` accepts the skipped folders, and the severity threshold still applies. Without
+  `--fail-on`, and in `analyze`, skipped folders only warn.
 - An instance with a private CA: point `SSL_CERT_FILE` at the CA certificate.
 
 A token of scope `read` is enough for `results` and for these commands, which print the API's answer as JSON:

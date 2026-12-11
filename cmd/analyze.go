@@ -61,6 +61,7 @@ func newAnalyzeCmd() *cobra.Command {
 A linked project is analysed on its default branch, or on --branch; the instance fetches it.
 It waits for the analysis to end, and fails if it failed or --timeout passed; --no-wait returns once it starts.
 After a success it also waits, up to a minute more, for the organization's exceptions to apply.
+It warns on stderr about folders the analysis skipped, and still succeeds: results --fail-on fails on them.
 It prints the organization, project and analysis ids as JSON, and remembers them for results.
 
   codeclarity analyze . --analyzer "Default Analyzer" --timeout 20m
@@ -189,6 +190,7 @@ func start(cmd *cobra.Command, client *api.Client, org string, analyzer api.Anal
 		if err != nil {
 			return err
 		}
+		warnSkipped(cmd.ErrOrStderr(), analysis)
 		waitForExceptions(cmd, client, org, projectID, analysis)
 		status = analysis.Status
 	}

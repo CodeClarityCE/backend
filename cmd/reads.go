@@ -23,7 +23,8 @@ func analysisTarget(project, analysis string) (session.Analysis, error) {
 	return session.LastAnalysis()
 }
 
-// endedAnalysis reads the target analysis and refuses one that has no results yet.
+// endedAnalysis reads the target analysis and refuses one that has no results yet. It warns
+// on stderr about the folders the analysis skipped.
 func endedAnalysis(cmd *cobra.Command, client *api.Client, org string, target session.Analysis) (api.Analysis, error) {
 	analysis, err := client.Analysis(cmd.Context(), org, target.ProjectID, target.AnalysisID)
 	if err != nil {
@@ -32,6 +33,7 @@ func endedAnalysis(cmd *cobra.Command, client *api.Client, org string, target se
 	if !finished(analysis.Status) {
 		return analysis, fmt.Errorf("analysis %s is %s, so it has no results yet", target.AnalysisID, analysis.Status)
 	}
+	warnSkipped(cmd.ErrOrStderr(), analysis)
 	return analysis, nil
 }
 

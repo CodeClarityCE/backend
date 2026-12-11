@@ -37,8 +37,10 @@ type fakeAPI struct {
 	// failedReads are the HTTP statuses the next reads of an ended analysis fail with, one per read.
 	// noAnswer holds the request until the client gives up; 401 refuses the token from then on.
 	failedReads []int
-	revoked     bool
-	findings    []map[string]any
+	// steps are the analysis's steps; nil leaves the field out.
+	steps    any
+	revoked  bool
+	findings []map[string]any
 	// beforeExceptions serves findings as an API without exceptions did: no show_excepted, no excepted.
 	beforeExceptions bool
 	// sbom holds each workspace's dependencies; nil answers 404, as an analysis with no SBOM does.
@@ -132,6 +134,9 @@ func (f *fakeAPI) serve(w http.ResponseWriter, r *http.Request) {
 		status := f.statuses[min(f.analysisPolls, len(f.statuses)-1)]
 		f.analysisPolls++
 		analysis := map[string]any{"id": "analysis-1", "status": status}
+		if f.steps != nil {
+			analysis["steps"] = f.steps
+		}
 		if len(f.applied) > 0 {
 			analysis["exceptions_applied"] = finished(status) && f.applied[0]
 			if finished(status) && len(f.applied) > 1 {
