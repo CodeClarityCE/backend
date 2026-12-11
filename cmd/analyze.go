@@ -26,6 +26,10 @@ const (
 
 var pollFirst, pollMax = defaultPollFirst, defaultPollMax
 
+// exceptionsTimeout is how long to wait for exceptions to apply once an analysis succeeded.
+// The API applies them from a sweep every 10 seconds, so this leaves it several tries.
+var exceptionsTimeout = time.Minute
+
 // uploadBranch is the directory an uploaded archive is unpacked into.
 const uploadBranch = "main"
 
@@ -56,6 +60,7 @@ func newAnalyzeCmd() *cobra.Command {
 .git, node_modules and vendor are left out of an upload; the lockfiles are what the analysis reads.
 A linked project is analysed on its default branch, or on --branch; the instance fetches it.
 It waits for the analysis to end, and fails if it failed or --timeout passed; --no-wait returns once it starts.
+After a success it also waits, up to a minute more, for the organization's exceptions to apply.
 It prints the organization, project and analysis ids as JSON, and remembers them for results.
 
   codeclarity analyze . --analyzer "Default Analyzer" --timeout 20m
@@ -180,10 +185,12 @@ func start(cmd *cobra.Command, client *api.Client, org string, analyzer api.Anal
 
 	status := "requested"
 	if o.wait {
-		var err error
-		if status, err = waitFor(ctx, cmd, client, org, projectID, analysisID, o.timeout); err != nil {
+		analysis, err := waitFor(ctx, cmd, client, org, projectID, analysisID, o.timeout)
+		if err != nil {
 			return err
 		}
+		waitForExceptions(cmd, client, org, projectID, analysis)
+		status = analysis.Status
 	}
 	return json.NewEncoder(cmd.OutOrStdout()).Encode(map[string]string{
 		"organization_id": org,
@@ -244,15 +251,15 @@ func writeRefused(action string, err error) error {
 	return fmt.Errorf("could not %s: %w", action, err)
 }
 
-// waitFor polls the analysis until it ends and returns its final status.
-func waitFor(ctx context.Context, cmd *cobra.Command, client *api.Client, org, projectID, analysisID string, timeout time.Duration) (string, error) {
+// waitFor polls the analysis until it ends and returns it.
+func waitFor(ctx context.Context, cmd *cobra.Command, client *api.Client, org, projectID, analysisID string, timeout time.Duration) (api.Analysis, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	status, last := "requested", ""
 	for delay := pollFirst; ; delay = min(2*delay, pollMax) {
 		select {
 		case <-ctx.Done():
-			return status, &exitError{code: 1, err: fmt.Errorf("analysis %s is still %s after %s", analysisID, status, timeout)}
+			return api.Analysis{}, &exitError{code: 1, err: fmt.Errorf("analysis %s is still %s after %s", analysisID, status, timeout)}
 		case <-time.After(delay):
 		}
 		analysis, err := client.Analysis(ctx, org, projectID, analysisID)
@@ -260,7 +267,7 @@ func waitFor(ctx context.Context, cmd *cobra.Command, client *api.Client, org, p
 			continue
 		}
 		if err != nil {
-			return status, fmt.Errorf("reading analysis %s: %w", analysisID, err)
+			return api.Analysis{}, fmt.Errorf("reading analysis %s: %w", analysisID, err)
 		}
 		status = analysis.Status
 		if status != last {
@@ -269,9 +276,34 @@ func waitFor(ctx context.Context, cmd *cobra.Command, client *api.Client, org, p
 		}
 		switch {
 		case finished(status):
-			return status, nil
+			return analysis, nil
 		case failed(status):
-			return status, fmt.Errorf("analysis %s %s", analysisID, status)
+			return api.Analysis{}, fmt.Errorf("analysis %s %s", analysisID, status)
+		}
+	}
+}
+
+// waitForExceptions polls a succeeded analysis until exceptions apply to it. When exceptionsTimeout
+// runs out it only warns on stderr. An API that does not report it is not waited for.
+func waitForExceptions(cmd *cobra.Command, client *api.Client, org, projectID string, analysis api.Analysis) {
+	applied := analysis.ExceptionsApplied
+	if applied == nil || *applied {
+		return
+	}
+	ctx, cancel := context.WithTimeout(cmd.Context(), exceptionsTimeout)
+	defer cancel()
+	fmt.Fprintf(cmd.ErrOrStderr(), "Analysis %s: waiting for exceptions to apply\n", analysis.ID)
+	for {
+		select {
+		case <-ctx.Done():
+			fmt.Fprintf(cmd.ErrOrStderr(), "Warning: exceptions do not apply to analysis %s yet after %s, so excepted vulnerabilities may still be counted\n", analysis.ID, exceptionsTimeout)
+			return
+		case <-time.After(pollFirst):
+		}
+		// A failed read is tried again until the time runs out.
+		latest, err := client.Analysis(ctx, org, projectID, analysis.ID)
+		if err == nil && latest.ExceptionsApplied != nil && *latest.ExceptionsApplied {
+			return
 		}
 	}
 }

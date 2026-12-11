@@ -30,7 +30,12 @@ type fakeAPI struct {
 	mu sync.Mutex
 	// statuses the next analysis reports, one per poll; the last one repeats.
 	statuses []string
-	findings []map[string]any
+	// applied is exceptions_applied of an ended analysis, one per read; the last one repeats.
+	// Nil leaves the field out, as an older API does.
+	applied []bool
+	// failedReads is how many reads fail with HTTP 502 right after the analysis ended.
+	failedReads int
+	findings    []map[string]any
 	// beforeExceptions serves findings as an API without exceptions did: no show_excepted, no excepted.
 	beforeExceptions bool
 	// sbom holds each workspace's dependencies; nil answers 404, as an analysis with no SBOM does.
@@ -110,9 +115,21 @@ func (f *fakeAPI) serve(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodGet && path == "/projects/"+linkedProject+"/analyses/analysis-1":
 		reply(w, 200, map[string]any{"data": map[string]any{"id": "analysis-1", "status": "completed"}})
 	case r.Method == http.MethodGet && path == "/projects/project-1/analyses/analysis-1":
+		if f.failedReads > 0 && f.analysisPolls >= len(f.statuses) {
+			f.failedReads--
+			reply(w, 502, map[string]any{})
+			return
+		}
 		status := f.statuses[min(f.analysisPolls, len(f.statuses)-1)]
 		f.analysisPolls++
-		reply(w, 200, map[string]any{"data": map[string]any{"id": "analysis-1", "status": status}})
+		analysis := map[string]any{"id": "analysis-1", "status": status}
+		if len(f.applied) > 0 {
+			analysis["exceptions_applied"] = finished(status) && f.applied[0]
+			if finished(status) && len(f.applied) > 1 {
+				f.applied = f.applied[1:]
+			}
+		}
+		reply(w, 200, map[string]any{"data": analysis})
 	case r.Method == http.MethodGet && (path == "/projects/project-1/analysis/analysis-1/vulnerabilities" || path == "/projects/"+linkedProject+"/analysis/analysis-1/vulnerabilities"):
 		f.replyFindings(w, r)
 	case r.Method == http.MethodGet && path == "/projects/project-1/analyses":

@@ -1,0 +1,152 @@
+package cmd
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+)
+
+const analysisRoute = "/projects/project-1/analyses/analysis-1"
+
+// shortExceptionsWait makes the wait for exceptions run out within milliseconds.
+func shortExceptionsWait(t *testing.T) {
+	t.Helper()
+	old := exceptionsTimeout
+	exceptionsTimeout = 30 * time.Millisecond
+	t.Cleanup(func() { exceptionsTimeout = old })
+}
+
+func TestAnalyzeWaitsForExceptionsToApply(t *testing.T) {
+	api := newFakeAPI(t)
+	api.statuses = []string{"started", "completed"}
+	api.applied = []bool{false, false, true}
+	loggedIn(t, api, goodToken)
+
+	got := run(t, "analyze", project(t))
+
+	if got.code != 0 || strings.Contains(got.stderr, "Warning") {
+		t.Fatalf("got %+v", got)
+	}
+	if n := api.count("GET", analysisRoute); n != 4 {
+		t.Fatalf("read the analysis %d times, want 4", n)
+	}
+}
+
+func TestResultsWaitForExceptionsBeforeReadingFindings(t *testing.T) {
+	api := newFakeAPI(t)
+	api.applied = []bool{false, false, true}
+	loggedIn(t, api, readToken)
+
+	got := run(t, "results", "--project", "project-1", "--analysis", "analysis-1")
+
+	if got.code != 0 || strings.Contains(got.stderr, "Warning") {
+		t.Fatalf("got %+v", got)
+	}
+	if n := api.count("GET", analysisRoute); n != 3 {
+		t.Fatalf("read the analysis %d times, want 3", n)
+	}
+	if last := api.requests[len(api.requests)-1]; !strings.HasSuffix(last, "/vulnerabilities") {
+		t.Fatalf("the last request was %s, not the findings", last)
+	}
+}
+
+func TestAnAPIWithoutExceptionsAppliedIsNotWaitedFor(t *testing.T) {
+	api := newFakeAPI(t)
+	loggedIn(t, api, goodToken)
+
+	analyzed := run(t, "analyze", project(t))
+	printed := run(t, "results")
+
+	if analyzed.code != 0 || printed.code != 0 || strings.Contains(analyzed.stderr+printed.stderr, "xceptions") {
+		t.Fatalf("analyze %+v, results %+v", analyzed, printed)
+	}
+	// One read by each command.
+	if n := api.count("GET", analysisRoute); n != 2 {
+		t.Fatalf("read the analysis %d times, want 2", n)
+	}
+}
+
+func TestAnalyzeSucceedsWithAWarningWhenExceptionsDoNotApplyInTime(t *testing.T) {
+	api := newFakeAPI(t)
+	api.applied = []bool{false}
+	loggedIn(t, api, goodToken)
+	shortExceptionsWait(t)
+
+	got := run(t, "analyze", project(t))
+
+	var printed map[string]string
+	if err := json.Unmarshal([]byte(got.stdout), &printed); err != nil || got.code != 0 || printed["status"] != "completed" {
+		t.Fatalf("got %+v (%v)", got, err)
+	}
+	if !strings.Contains(got.stderr, "Warning: ") || !strings.Contains(got.stderr, "excepted vulnerabilities may still be counted") {
+		t.Fatalf("stderr %q", got.stderr)
+	}
+}
+
+func TestResultsReadTheFindingsWithAWarningWhenExceptionsDoNotApplyInTime(t *testing.T) {
+	for _, format := range []string{"json", "sarif", "cyclonedx"} {
+		t.Run(format, func(t *testing.T) {
+			api := newFakeAPI(t)
+			api.applied = []bool{false}
+			api.sbom = map[string][]map[string]any{".": {}}
+			api.findings = []map[string]any{finding("CVE-2024-0001", "HIGH", 7.5, "lodash", "4.17.20")}
+			loggedIn(t, api, readToken)
+			shortExceptionsWait(t)
+
+			got := run(t, "results", "--project", "project-1", "--analysis", "analysis-1",
+				"--format", format, "--manifest", "package-lock.json", "--fail-on", "high")
+
+			// The finding fails the run, not the wait.
+			if got.code != exitFindings || !strings.Contains(got.stderr, "excepted vulnerabilities may still be counted") {
+				t.Fatalf("got %+v", got)
+			}
+			if !json.Valid([]byte(got.stdout)) || strings.Contains(got.stdout, "Warning") {
+				t.Fatalf("stdout is not only the report: %s", got.stdout)
+			}
+		})
+	}
+}
+
+func TestAnSBOMAloneIsNotHeldBackByExceptions(t *testing.T) {
+	api := newFakeAPI(t)
+	api.applied = []bool{false}
+	api.sbom = map[string][]map[string]any{".": {}}
+	loggedIn(t, api, readToken)
+
+	got := run(t, "results", "--project", "project-1", "--analysis", "analysis-1", "--format", "cyclonedx")
+
+	if got.code != 0 || strings.Contains(got.stderr, "Warning") || api.count("GET", analysisRoute) != 1 {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestAFailedAnalysisIsNotWaitedFor(t *testing.T) {
+	api := newFakeAPI(t)
+	api.statuses = []string{"started", "failed"}
+	api.applied = []bool{false}
+	loggedIn(t, api, goodToken)
+
+	analyzed := run(t, "analyze", project(t))
+	printed := run(t, "results")
+
+	if analyzed.code != 1 || printed.code != 1 || strings.Contains(analyzed.stderr+printed.stderr, "xceptions") {
+		t.Fatalf("analyze %+v, results %+v", analyzed, printed)
+	}
+	if n := api.count("GET", analysisRoute); n != 3 {
+		t.Fatalf("read the analysis %d times, want 3", n)
+	}
+}
+
+func TestAFailedReadDoesNotEndTheWaitForExceptions(t *testing.T) {
+	api := newFakeAPI(t)
+	api.applied = []bool{false, true}
+	api.failedReads = 1
+	loggedIn(t, api, goodToken)
+
+	got := run(t, "analyze", project(t))
+
+	if got.code != 0 || strings.Contains(got.stderr, "Warning") || api.count("GET", analysisRoute) != 3 {
+		t.Fatalf("got %+v", got)
+	}
+}
