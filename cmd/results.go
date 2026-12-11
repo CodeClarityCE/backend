@@ -20,6 +20,7 @@ type resultsOptions struct {
 	componentName    string
 	componentVersion string
 	failOn           string
+	allowSkipped     bool
 	manifest         string
 }
 
@@ -47,6 +48,10 @@ With --fail-on, it still prints every finding, then exits with code 3 when one i
 above that severity and has an affected entry no exception applies to. Any other error
 exits with code 1.
 
+When the analysis skipped folders, findings may be missing: it lists them on stderr, and
+with --fail-on it exits with code 1, or 3 when there are findings too.
+--allow-skipped-folders accepts the skipped folders, so only findings fail the command.
+
   codeclarity results --format json > findings.json
   codeclarity results --format sarif --fail-on high > codeclarity.sarif
   codeclarity results --format cyclonedx --component-name my-app --component-version v1.2.0 > sbom.cdx.json
@@ -66,6 +71,7 @@ in the working directory, which should be the repository root.`,
 	cmd.Flags().StringVar(&o.componentVersion, "component-version", "", "version of the analysed software in an SBOM")
 	cmd.Flags().StringVar(&o.manifest, "manifest", "", "sarif: the file results point at, relative to the repository root")
 	cmd.Flags().StringVar(&o.failOn, "fail-on", "", "exit with code 3 when a finding is at or above this severity: "+strings.Join(report.Severities, ", "))
+	cmd.Flags().BoolVar(&o.allowSkipped, "allow-skipped-folders", false, "only warn, even with --fail-on, when the analysis skipped folders")
 	return cmd
 }
 
@@ -125,10 +131,19 @@ func results(cmd *cobra.Command, o resultsOptions) error {
 	if o.failOn == "" {
 		return nil
 	}
-	if n := r.AtOrAbove(o.failOn); n > 0 {
-		return &exitError{code: exitFindings, err: fmt.Errorf("%d %s at or above %s", n, plural(n, "finding"), o.failOn)}
+	// Findings decide the exit code, since 3 means there are some; skipped folders alone are an error like any other.
+	var incomplete error
+	if n := len(analysis.SkippedFolders()); n > 0 && !o.allowSkipped {
+		incomplete = fmt.Errorf("the analysis is incomplete: %s skipped; --allow-skipped-folders accepts that", folders(n))
 	}
-	return nil
+	if n := r.AtOrAbove(o.failOn); n > 0 {
+		found := fmt.Errorf("%d %s at or above %s", n, plural(n, "finding"), o.failOn)
+		if incomplete != nil {
+			found = fmt.Errorf("%w, and %w", found, incomplete)
+		}
+		return &exitError{code: exitFindings, err: found}
+	}
+	return incomplete
 }
 
 // readSBOM reads the dependencies of the named workspaces, or of every workspace when none are named.
