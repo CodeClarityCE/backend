@@ -41,6 +41,11 @@ codeclarity results --format sarif --fail-on high > codeclarity.sarif
 - `analyze` uploads the directory (without `.git`, `node_modules` and `vendor`) as a new project and starts an
   analysis. It prints the organization, project and analysis ids as JSON. It waits for the analysis to end and fails
   when the analysis fails or `--timeout` passes; `--no-wait` returns once the analysis has started.
+- Exceptions apply a few seconds after an analysis succeeds. `analyze` (unless `--no-wait`) and `results` wait for that,
+  each for up to a minute on top of `--timeout`. If they still do not apply, the command warns on stderr that excepted
+  vulnerabilities may still be counted, and goes on. A refused read (such as HTTP 401) ends the wait at once, and
+  the warning names it. `results --format cyclonedx` without `--fail-on` does not wait, and
+  neither command waits on an older instance that does not report whether exceptions apply.
 - `analyze --project <id>` analyses a project already on the instance, such as one linked from GitHub or GitLab,
   without uploading anything: on its default branch, or on `--branch`. The instance fetches the code.
 - `results` prints the findings of the last analysis, or of `--project` and `--analysis`, as `--format json`

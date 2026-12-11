@@ -20,6 +20,7 @@ const (
 	readToken = "ccot_read"
 	// linkedProject is a project imported from GitHub, with default branch develop.
 	linkedProject = "project-linked"
+	noAnswer      = 0
 )
 
 // fakeAPI answers the API routes the CLI calls, as an instance with one organization would.
@@ -30,7 +31,14 @@ type fakeAPI struct {
 	mu sync.Mutex
 	// statuses the next analysis reports, one per poll; the last one repeats.
 	statuses []string
-	findings []map[string]any
+	// applied is exceptions_applied of an ended analysis, one per read; the last one repeats.
+	// Nil leaves the field out, as an older API does.
+	applied []bool
+	// failedReads are the HTTP statuses the next reads of an ended analysis fail with, one per read.
+	// noAnswer holds the request until the client gives up; 401 refuses the token from then on.
+	failedReads []int
+	revoked     bool
+	findings    []map[string]any
 	// beforeExceptions serves findings as an API without exceptions did: no show_excepted, no excepted.
 	beforeExceptions bool
 	// sbom holds each workspace's dependencies; nil answers 404, as an analysis with no SBOM does.
@@ -62,7 +70,7 @@ func (f *fakeAPI) serve(w http.ResponseWriter, r *http.Request) {
 	f.requests = append(f.requests, r.Method+" "+r.URL.Path)
 
 	token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if token != goodToken && token != readToken {
+	if f.revoked || (token != goodToken && token != readToken) {
 		reply(w, 401, map[string]any{"status_code": 401, "status": "failure", "error_code": "NotAuthenticated", "error_message": "Not authenticated"})
 		return
 	}
@@ -110,9 +118,27 @@ func (f *fakeAPI) serve(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodGet && path == "/projects/"+linkedProject+"/analyses/analysis-1":
 		reply(w, 200, map[string]any{"data": map[string]any{"id": "analysis-1", "status": "completed"}})
 	case r.Method == http.MethodGet && path == "/projects/project-1/analyses/analysis-1":
+		if len(f.failedReads) > 0 && f.analysisPolls >= len(f.statuses) {
+			status := f.failedReads[0]
+			f.failedReads = f.failedReads[1:]
+			if status == noAnswer {
+				<-r.Context().Done()
+				return
+			}
+			f.revoked = status == http.StatusUnauthorized
+			reply(w, status, map[string]any{"error_message": "Read refused"})
+			return
+		}
 		status := f.statuses[min(f.analysisPolls, len(f.statuses)-1)]
 		f.analysisPolls++
-		reply(w, 200, map[string]any{"data": map[string]any{"id": "analysis-1", "status": status}})
+		analysis := map[string]any{"id": "analysis-1", "status": status}
+		if len(f.applied) > 0 {
+			analysis["exceptions_applied"] = finished(status) && f.applied[0]
+			if finished(status) && len(f.applied) > 1 {
+				f.applied = f.applied[1:]
+			}
+		}
+		reply(w, 200, map[string]any{"data": analysis})
 	case r.Method == http.MethodGet && (path == "/projects/project-1/analysis/analysis-1/vulnerabilities" || path == "/projects/"+linkedProject+"/analysis/analysis-1/vulnerabilities"):
 		f.replyFindings(w, r)
 	case r.Method == http.MethodGet && path == "/projects/project-1/analyses":

@@ -39,7 +39,9 @@ by --project and --analysis. --format cyclonedx writes the analysis's SBOM inste
 every workspace unless --workspace names one.
 
 Excepted findings are printed with their exception: JSON adds it to each affected entry
-it applies to, and SARIF marks those results as suppressions.
+it applies to, and SARIF marks those results as suppressions. Exceptions apply a few
+seconds after an analysis ends: it waits for that up to a minute, then warns on stderr
+and prints the findings without them.
 
 With --fail-on, it still prints every finding, then exits with code 3 when one is at or
 above that severity and has an affected entry no exception applies to. Any other error
@@ -97,6 +99,10 @@ func results(cmd *cobra.Command, o resultsOptions) error {
 	analysis, err := endedAnalysis(cmd, client, s.OrganizationID, target)
 	if err != nil {
 		return err
+	}
+	// An SBOM alone holds no findings, so exceptions do not change it.
+	if o.failOn != "" || !report.NeedsSBOM(o.format) {
+		waitForExceptions(cmd, client, s.OrganizationID, target.ProjectID, analysis)
 	}
 	findings, err := client.Findings(ctx, s.OrganizationID, target.ProjectID, target.AnalysisID, o.workspace)
 	if err != nil {

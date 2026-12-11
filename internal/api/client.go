@@ -260,6 +260,8 @@ func (c *Client) StartAnalysis(ctx context.Context, org, project string, start A
 type Analysis struct {
 	ID     string `json:"id"`
 	Status string `json:"status"`
+	// ExceptionsApplied turns true shortly after a success; nil when the API predates it.
+	ExceptionsApplied *bool `json:"exceptions_applied"`
 }
 
 // Analysis returns an analysis of a project.
