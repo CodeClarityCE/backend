@@ -46,3 +46,6 @@
 [submodule "utilities/boilerplates"]
 	path = utilities/boilerplates
 	url = https://github.com/CodeClarityCE/utility-boilerplates.git
+[submodule "services/ai-scan"]
+	path = services/ai-scan
+	url = https://github.com/CodeClarityCE/service-ai-scan.git
