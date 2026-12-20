@@ -99,6 +99,10 @@ func (f *fakeAPI) serve(w http.ResponseWriter, r *http.Request) {
 					{"name": "license-finder", "version": "1", "config": map[string]any{"licensePolicy": map[string]any{}}},
 				},
 			}},
+			{"id": "analyzer-codeql", "name": "With CodeQL", "steps": [][]map[string]any{
+				{{"name": "js-sbom", "version": "1", "config": map[string]any{"project": map[string]any{}}}},
+				{{"name": "codeql", "version": "1", "config": map[string]any{"language": map[string]any{}}}},
+			}},
 		}, "page": 0, "total_pages": 1})
 	case r.Method == http.MethodPost && path == "/projects":
 		var body map[string]string

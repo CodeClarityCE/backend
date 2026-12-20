@@ -46,6 +46,8 @@ codeclarity results --format sarif --fail-on high > codeclarity.sarif
   vulnerabilities may still be counted, and goes on. A refused read (such as HTTP 401) ends the wait at once, and
   the warning names it. `results --format cyclonedx` without `--fail-on` does not wait, and
   neither command waits on an older instance that does not report whether exceptions apply.
+- An analyzer that includes CodeQL needs `--codeql-language`, such as `javascript-typescript`. Without it `analyze`
+  stops before uploading or starting anything; the CodeQL step names the languages it accepts when it refuses one.
 - `analyze --project <id>` analyses a project already on the instance, such as one linked from GitHub or GitLab,
   without uploading anything: on its default branch, or on `--branch`. The instance fetches the code.
 - `results` prints the findings of the last analysis, or of `--project` and `--analysis`, as `--format json`

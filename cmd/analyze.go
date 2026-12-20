@@ -47,6 +47,8 @@ type analyzeOptions struct {
 	timeout  time.Duration
 	project  string
 	branch   string
+	// codeqlLanguage is the language CodeQL analyzes; an analyzer with CodeQL needs one.
+	codeqlLanguage string
 }
 
 func newAnalyzeCmd() *cobra.Command {
@@ -63,6 +65,7 @@ It waits for the analysis to end, and fails if it failed or --timeout passed; --
 After a success it also waits, up to a minute more, for the organization's exceptions to apply.
 It warns on stderr about folders the analysis skipped, and still succeeds: results --fail-on fails on them.
 It prints the organization, project and analysis ids as JSON, and remembers them for results.
+An analyzer that includes CodeQL needs --codeql-language; without it nothing is uploaded or started.
 
   codeclarity analyze . --analyzer "Default Analyzer" --timeout 20m
   codeclarity analyze --project <project id> --branch main --no-wait`,
@@ -92,6 +95,7 @@ It prints the organization, project and analysis ids as JSON, and remembers them
 	cmd.Flags().DurationVar(&o.timeout, "timeout", 30*time.Minute, "how long to wait for the analysis")
 	cmd.Flags().StringVar(&o.project, "project", "", "id of a project on the instance to analyse instead of an upload")
 	cmd.Flags().StringVar(&o.branch, "branch", "", "branch of the --project to analyse (default: its default branch)")
+	cmd.Flags().StringVar(&o.codeqlLanguage, "codeql-language", "", "language CodeQL analyzes, such as javascript-typescript, for an analyzer that includes CodeQL")
 	return cmd
 }
 
@@ -122,6 +126,9 @@ func analyze(cmd *cobra.Command, dir string, o analyzeOptions) error {
 
 	analyzer, err := findAnalyzer(ctx, client, org, o.analyzer)
 	if err != nil {
+		return err
+	}
+	if err := checkCodeQL(analyzer, o.codeqlLanguage); err != nil {
 		return err
 	}
 	zipped, err := archive.Zip(dir)
@@ -165,6 +172,9 @@ func analyzeProject(cmd *cobra.Command, o analyzeOptions) error {
 	if err != nil {
 		return err
 	}
+	if err := checkCodeQL(analyzer, o.codeqlLanguage); err != nil {
+		return err
+	}
 	return start(cmd, client, org, analyzer, project.ID, project.Name, branch, o)
 }
 
@@ -174,7 +184,7 @@ func start(cmd *cobra.Command, client *api.Client, org string, analyzer api.Anal
 	analysisID, err := client.StartAnalysis(ctx, org, projectID, api.AnalysisStart{
 		AnalyzerID: analyzer.ID,
 		Branch:     branch,
-		Config:     pluginConfig(analyzer, org, projectID, branch),
+		Config:     pluginConfig(analyzer, org, projectID, branch, o.codeqlLanguage),
 	})
 	if err != nil {
 		return writeRefused("start the analysis", err)
@@ -218,8 +228,24 @@ func findAnalyzer(ctx context.Context, client *api.Client, org, wanted string) (
 	return api.Analyzer{}, fmt.Errorf("no analyzer %q; the organization has %s", wanted, strings.Join(names, ", "))
 }
 
+// checkCodeQL refuses an analyzer that includes CodeQL when no language is given: its step would fail
+// once the analysis has started. The plugin, not the CLI, knows which languages it accepts.
+func checkCodeQL(analyzer api.Analyzer, language string) error {
+	if language != "" {
+		return nil
+	}
+	for _, stage := range analyzer.Steps {
+		for _, plugin := range stage {
+			if plugin.Name == "codeql" {
+				return fmt.Errorf("the analyzer %q runs CodeQL: pass --codeql-language, such as javascript-typescript", analyzer.Name)
+			}
+		}
+	}
+	return nil
+}
+
 // pluginConfig configures each plugin that takes options, as the web app does by default.
-func pluginConfig(analyzer api.Analyzer, org, projectID, branch string) map[string]map[string]any {
+func pluginConfig(analyzer api.Analyzer, org, projectID, branch, codeqlLanguage string) map[string]map[string]any {
 	source := fmt.Sprintf("%s/projects/%s/%s", org, projectID, branch)
 	config := map[string]map[string]any{}
 	for _, stage := range analyzer.Steps {
@@ -236,7 +262,7 @@ func pluginConfig(analyzer api.Analyzer, org, projectID, branch string) map[stri
 			case licensePlugins[plugin.Name]:
 				config["license-finder"] = map[string]any{"licensePolicy": []string{}}
 			case plugin.Name == "codeql":
-				config[plugin.Name] = map[string]any{"project": source}
+				config[plugin.Name] = map[string]any{"project": source, "language": codeqlLanguage}
 			default:
 				config[plugin.Name] = map[string]any{}
 			}
