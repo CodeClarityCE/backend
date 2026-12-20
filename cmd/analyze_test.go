@@ -111,6 +111,36 @@ func TestAnalyzeConfiguresThePluginsAsTheWebAppDoes(t *testing.T) {
 	}
 }
 
+func TestAnalyzeGivesCodeQLItsLanguage(t *testing.T) {
+	api := newFakeAPI(t)
+	loggedIn(t, api, goodToken)
+
+	got := run(t, "analyze", project(t), "--analyzer", "With CodeQL", "--codeql-language", "ruby", "--no-wait")
+
+	if got.code != 0 {
+		t.Fatalf("got %+v", got)
+	}
+	config, _ := api.startBody["config"].(map[string]any)
+	want := map[string]any{"project": fakeOrg + "/projects/project-1/main", "language": "ruby"}
+	if !reflect.DeepEqual(config["codeql"], want) {
+		t.Fatalf("codeql got %v, want %v", config["codeql"], want)
+	}
+}
+
+func TestAnalyzeRefusesCodeQLWithoutALanguageBeforeUploading(t *testing.T) {
+	api := newFakeAPI(t)
+	loggedIn(t, api, goodToken)
+
+	got := run(t, "analyze", project(t), "--analyzer", "With CodeQL")
+
+	if got.code == 0 || !strings.Contains(got.stderr, `the analyzer "With CodeQL" runs CodeQL: pass --codeql-language`) {
+		t.Fatalf("got %+v", got)
+	}
+	if api.count("POST", "/projects") != 0 || api.startBody != nil {
+		t.Fatal("created a project or started an analysis without a language")
+	}
+}
+
 func TestAnalyzeRefusesWaitAndNoWaitTogether(t *testing.T) {
 	api := newFakeAPI(t)
 	loggedIn(t, api, goodToken)
