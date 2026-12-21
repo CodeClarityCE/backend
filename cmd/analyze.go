@@ -284,19 +284,31 @@ func waitFor(ctx context.Context, cmd *cobra.Command, client *api.Client, org, p
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	status, last := "requested", ""
+	// The error of the last read that failed, kept while the wait goes on.
+	var readErr error
 	for delay := pollFirst; ; delay = min(2*delay, pollMax) {
 		select {
 		case <-ctx.Done():
-			return api.Analysis{}, &exitError{code: 1, err: fmt.Errorf("analysis %s is still %s after %s", analysisID, status, timeout)}
+			err := fmt.Errorf("analysis %s is still %s after %s", analysisID, status, timeout)
+			if readErr != nil {
+				err = fmt.Errorf("%w; the last read failed: %w", err, readErr)
+			}
+			return api.Analysis{}, &exitError{code: 1, err: err}
 		case <-time.After(delay):
 		}
 		analysis, err := client.Analysis(ctx, org, projectID, analysisID)
 		if errors.Is(err, context.DeadlineExceeded) {
 			continue
 		}
-		if err != nil {
+		if refused(err) {
 			return api.Analysis{}, fmt.Errorf("reading analysis %s: %w", analysisID, err)
 		}
+		// A server error, a rate limit or a dropped connection: the analysis goes on, so try again.
+		if err != nil {
+			readErr = err
+			continue
+		}
+		readErr = nil
 		status = analysis.Status
 		if status != last {
 			fmt.Fprintf(cmd.ErrOrStderr(), "Analysis %s: %s\n", analysisID, status)

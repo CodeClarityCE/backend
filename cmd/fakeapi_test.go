@@ -34,6 +34,8 @@ type fakeAPI struct {
 	// applied is exceptions_applied of an ended analysis, one per read; the last one repeats.
 	// Nil leaves the field out, as an older API does.
 	applied []bool
+	// pollFailures are the HTTP statuses the next reads fail with while the analysis runs, one per read.
+	pollFailures []int
 	// failedReads are the HTTP statuses the next reads of an ended analysis fail with, one per read.
 	// noAnswer holds the request until the client gives up; 401 refuses the token from then on.
 	failedReads []int
@@ -124,6 +126,12 @@ func (f *fakeAPI) serve(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodGet && path == "/projects/"+linkedProject+"/analyses/analysis-1":
 		reply(w, 200, map[string]any{"data": map[string]any{"id": "analysis-1", "status": "completed"}})
 	case r.Method == http.MethodGet && path == "/projects/project-1/analyses/analysis-1":
+		if len(f.pollFailures) > 0 {
+			status := f.pollFailures[0]
+			f.pollFailures = f.pollFailures[1:]
+			reply(w, status, map[string]any{"error_message": "Read failed"})
+			return
+		}
 		if len(f.failedReads) > 0 && f.analysisPolls >= len(f.statuses) {
 			status := f.failedReads[0]
 			f.failedReads = f.failedReads[1:]
