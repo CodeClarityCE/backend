@@ -11,6 +11,10 @@ func notFound(w http.ResponseWriter, code, message string) {
 
 // replyAnalyses serves project-1's two analyses in one page.
 func (f *fakeAPI) replyAnalyses(w http.ResponseWriter, _ *http.Request) {
+	if f.analyses != nil {
+		reply(w, 200, map[string]any{"data": f.analyses, "page": 0, "total_pages": 1})
+		return
+	}
 	reply(w, 200, map[string]any{"data": []map[string]any{
 		{"id": "analysis-1", "status": "completed", "branch": "main", "created_on": "2026-11-23T10:00:00.000Z", "config": map[string]any{"js-sbom": map[string]any{}}},
 		{"id": "analysis-0", "status": "failure", "branch": "main", "created_on": "2026-11-22T10:00:00.000Z", "failure_reason": "clone failed"},

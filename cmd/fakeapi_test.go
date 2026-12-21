@@ -57,6 +57,8 @@ type fakeAPI struct {
 	licenses     []map[string]any
 	fixNextQuery string
 	vexQuery     string
+	// analyses replaces the project's list of analyses when set, newest first.
+	analyses []map[string]any
 }
 
 func newFakeAPI(t *testing.T) *fakeAPI {
@@ -170,6 +172,8 @@ func (f *fakeAPI) serve(w http.ResponseWriter, r *http.Request) {
 		f.replyVulnerability(w, strings.TrimPrefix(path, "/vulnerabilities/"))
 	case r.Method == http.MethodGet && path == "/projects/project-1/vex":
 		f.replyVEX(w, r)
+	case r.Method == http.MethodGet && path == "/projects/project-empty/analyses":
+		reply(w, 200, map[string]any{"data": []map[string]any{}, "page": 0, "total_pages": 1})
 	case r.Method == http.MethodGet && path == "/projects/project-empty/vex":
 		reply(w, 409, map[string]any{"status_code": 409, "status": "failure", "error_code": "VexAnalysisNotAvailable",
 			"error_message": "The project has no analysis with stored vulnerability results to state."})

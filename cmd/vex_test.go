@@ -31,8 +31,63 @@ func TestVEXOfAProjectStatesItsCurrentAnalysis(t *testing.T) {
 	if got.code != 0 || got.stdout != fakeVEX {
 		t.Fatalf("got %+v", got)
 	}
-	if api.vexQuery != "format=openvex" {
+	if api.vexQuery != "analysis_id=analysis-1&format=openvex" {
 		t.Errorf("asked for %q", api.vexQuery)
+	}
+	if !strings.Contains(got.stderr, "VEX of analysis analysis-1") {
+		t.Errorf("did not name the analysis: %q", got.stderr)
+	}
+}
+
+func TestVEXOfAProjectSaysANewerAnalysisIsStillRunning(t *testing.T) {
+	api := newFakeAPI(t)
+	api.analyses = []map[string]any{
+		{"id": "analysis-2", "status": "started", "branch": "main", "created_on": "2026-11-24T10:00:00.000Z"},
+		{"id": "analysis-1", "status": "completed", "branch": "main", "created_on": "2026-11-23T10:00:00.000Z"},
+	}
+	loggedIn(t, api, readToken)
+
+	got := run(t, "vex", "--project", "project-1", "--format", "openvex")
+
+	if got.code != 0 || got.stdout != fakeVEX {
+		t.Fatalf("got %+v", got)
+	}
+	if api.vexQuery != "analysis_id=analysis-1&format=openvex" {
+		t.Errorf("asked for %q", api.vexQuery)
+	}
+	if !strings.Contains(got.stderr, "analysis analysis-2 is started") {
+		t.Errorf("did not warn about the running analysis: %q", got.stderr)
+	}
+}
+
+func TestVEXAfterAnalyzeWaitsUntilItsResultsAreStored(t *testing.T) {
+	api := newFakeAPI(t)
+	analysedWithReadToken(t, api)
+	// The analysis has ended, but its results are not stored for two more reads.
+	api.applied = []bool{false, false, true}
+
+	got := run(t, "vex", "--format", "openvex")
+
+	if got.code != 0 || got.stdout != fakeVEX {
+		t.Fatalf("got %+v", got)
+	}
+	if !strings.Contains(got.stderr, "waiting for exceptions to apply") || !strings.Contains(got.stderr, "VEX of analysis analysis-1") {
+		t.Errorf("stderr %q", got.stderr)
+	}
+}
+
+func TestVEXOfARunningAnalysisSaysItHasNoResultsYet(t *testing.T) {
+	api := newFakeAPI(t)
+	api.statuses = []string{"started"}
+	loggedIn(t, api, readToken)
+
+	got := run(t, "vex", "--project", "project-1", "--analysis", "analysis-1", "--format", "openvex")
+
+	if got.code != 1 || !strings.Contains(got.stderr, "analysis analysis-1 is started, so it has no results yet") || got.stdout != "" {
+		t.Fatalf("got %+v", got)
+	}
+	if n := api.count("GET", "/projects/project-1/vex"); n != 0 {
+		t.Errorf("asked for the VEX %d times", n)
 	}
 }
 
@@ -42,7 +97,7 @@ func TestVEXOfAProjectWithoutAnAnalysisSaysSo(t *testing.T) {
 
 	got := run(t, "vex", "--project", "project-empty", "--format", "openvex")
 
-	if got.code != 1 || !strings.Contains(got.stderr, "VexAnalysisNotAvailable") || got.stdout != "" {
+	if got.code != 1 || !strings.Contains(got.stderr, "project project-empty has no finished analysis") || got.stdout != "" {
 		t.Fatalf("got %+v", got)
 	}
 }
