@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"encoding/json"
+	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -197,6 +198,51 @@ func TestAnalyzeStopsWaitingAtTheTimeout(t *testing.T) {
 	got := run(t, "analyze", project(t), "--analyzer", "Default Analyzer", "--wait", "--timeout", "50ms")
 
 	if got.code == 0 || !strings.Contains(got.stderr, "still started after 50ms") {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestAnalyzeKeepsWaitingThroughServerErrors(t *testing.T) {
+	api := newFakeAPI(t)
+	api.statuses = []string{"started", "completed"}
+	api.pollFailures = []int{http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusTooManyRequests}
+	loggedIn(t, api, goodToken)
+
+	got := run(t, "analyze", project(t), "--analyzer", "Default Analyzer", "--wait")
+
+	if got.code != 0 || !strings.Contains(got.stderr, "Analysis analysis-1: completed") {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestAnalyzeStopsWaitingWhenTheReadIsRefused(t *testing.T) {
+	api := newFakeAPI(t)
+	api.statuses = []string{"started"}
+	api.pollFailures = []int{http.StatusForbidden}
+	loggedIn(t, api, goodToken)
+
+	got := run(t, "analyze", project(t), "--analyzer", "Default Analyzer", "--wait", "--timeout", "1m")
+
+	if got.code == 0 || !strings.Contains(got.stderr, "reading analysis analysis-1") {
+		t.Fatalf("got %+v", got)
+	}
+	if api.analysisPolls != 0 {
+		t.Fatalf("read the analysis %d more times after a refusal", api.analysisPolls)
+	}
+}
+
+func TestAnalyzeNamesTheLastErrorAtTheTimeout(t *testing.T) {
+	api := newFakeAPI(t)
+	api.statuses = []string{"started"}
+	// More failed reads than the wait can make, so every read until the timeout fails.
+	for range 1000 {
+		api.pollFailures = append(api.pollFailures, http.StatusBadGateway)
+	}
+	loggedIn(t, api, goodToken)
+
+	got := run(t, "analyze", project(t), "--analyzer", "Default Analyzer", "--wait", "--timeout", "50ms")
+
+	if got.code == 0 || !strings.Contains(got.stderr, "after 50ms") || !strings.Contains(got.stderr, "Read failed") {
 		t.Fatalf("got %+v", got)
 	}
 }

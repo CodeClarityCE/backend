@@ -82,8 +82,8 @@ codeclarity vex --project <id> --format openvex > vex.json   # the project's VEX
 ```
 
 `analyses` defaults to the last analysis's project; `licenses` and `explain` to the last analysis, or take
-`--project` and `--analysis`. `vex` states `--project`'s current analysis unless `--analysis` names one, and the
-last analysis without `--project`.
+`--project` and `--analysis`. `vex` states `--project`'s last finished analysis unless `--analysis` names one, and
+the last analysis without `--project`. It waits until that analysis's results are stored, and names it on stderr.
 
 ## Contributing
 
