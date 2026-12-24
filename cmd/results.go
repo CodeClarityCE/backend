@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -27,7 +28,7 @@ type resultsOptions struct {
 // manifests are the files SARIF results point at by default, the first one the checkout has.
 var manifests = []string{"package-lock.json", "yarn.lock", "pnpm-lock.yaml", "composer.lock", "package.json", "composer.json"}
 
-// exitFindings is the exit code of results when --fail-on finds a finding.
+// exitFindings is the exit code of results when --fail-on finds a finding or a malicious package.
 const exitFindings = 3
 
 func newResultsCmd() *cobra.Command {
@@ -70,7 +71,7 @@ in the working directory, which should be the repository root.`,
 	cmd.Flags().StringVar(&o.componentName, "component-name", "", "name of the analysed software in an SBOM (default: the project id)")
 	cmd.Flags().StringVar(&o.componentVersion, "component-version", "", "version of the analysed software in an SBOM")
 	cmd.Flags().StringVar(&o.manifest, "manifest", "", "sarif: the file results point at, relative to the repository root")
-	cmd.Flags().StringVar(&o.failOn, "fail-on", "", "exit with code 3 when a finding is at or above this severity: "+strings.Join(report.Severities, ", "))
+	cmd.Flags().StringVar(&o.failOn, "fail-on", "", "exit with code 3 when a package is known to be malicious or a finding is at or above this severity: "+strings.Join(report.Severities, ", "))
 	cmd.Flags().BoolVar(&o.allowSkipped, "allow-skipped-folders", false, "only warn, even with --fail-on, when the analysis skipped folders")
 	return cmd
 }
@@ -144,14 +145,21 @@ func results(cmd *cobra.Command, o resultsOptions) error {
 	if n := len(analysis.SkippedFolders()); n > 0 && !o.allowSkipped {
 		incomplete = fmt.Errorf("the analysis is incomplete: %s skipped; --allow-skipped-folders accepts that", folders(n))
 	}
+	var found []string
 	if n := r.AtOrAbove(o.failOn); n > 0 {
-		found := fmt.Errorf("%d %s at or above %s", n, plural(n, "finding"), o.failOn)
-		if incomplete != nil {
-			found = fmt.Errorf("%w, and %w", found, incomplete)
-		}
-		return &exitError{code: exitFindings, err: found}
+		found = append(found, fmt.Sprintf("%d %s at or above %s", n, plural(n, "finding"), o.failOn))
 	}
-	return incomplete
+	// Malicious packages have no severity, so any threshold fails on them.
+	if n := r.MaliciousPackages(); n > 0 {
+		found = append(found, fmt.Sprintf("%d known malicious %s", n, plural(n, "package")))
+	}
+	if len(found) == 0 {
+		return incomplete
+	}
+	if incomplete != nil {
+		found = append(found, incomplete.Error())
+	}
+	return &exitError{code: exitFindings, err: errors.New(strings.Join(found, ", and "))}
 }
 
 // readSBOM reads the dependencies of the named workspaces, or of every workspace when none are named.

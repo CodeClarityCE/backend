@@ -82,3 +82,43 @@ func TestAMaliciousPackagesNameIsMadeSafeForTheLog(t *testing.T) {
 		t.Fatalf("stderr %q", got.stderr)
 	}
 }
+
+func TestResultsFailOnAMaliciousPackageAtAnyThreshold(t *testing.T) {
+	api := newFakeAPI(t)
+	// Two advisories for one package version count once.
+	api.malicious = []map[string]any{malicious("MAL-2025-1", "evil", "1.0.0"), malicious("MAL-2025-2", "evil", "1.0.0")}
+	loggedIn(t, api, readToken)
+
+	for _, format := range []string{"json", "cyclonedx"} {
+		if format == "cyclonedx" {
+			api.sbom = map[string][]map[string]any{".": {}}
+		}
+		got := run(t, append(namedResults, "--format", format, "--fail-on", "critical")...)
+		if got.code != 3 || !strings.Contains(got.stderr, "Error: 1 known malicious package\n") || got.stdout == "" {
+			t.Errorf("%s: got %+v", format, got)
+		}
+	}
+}
+
+func TestResultsFailOnBothFindingsAndMaliciousPackages(t *testing.T) {
+	api := newFakeAPI(t)
+	api.findings = []map[string]any{finding("CVE-2024-0001", "CRITICAL", 9.8, "lodash", "4.17.20")}
+	api.malicious = []map[string]any{malicious("MAL-2025-1", "evil", "1.0.0"), malicious("MAL-2025-3", "worse", "2.0.0")}
+	loggedIn(t, api, readToken)
+
+	got := run(t, append(namedResults, "--fail-on", "high")...)
+
+	if got.code != 3 || !strings.Contains(got.stderr, "1 finding at or above high, and 2 known malicious packages") {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestResultsWithoutFailOnSucceedWithAMaliciousPackage(t *testing.T) {
+	api := newFakeAPI(t)
+	api.malicious = []map[string]any{malicious("MAL-2025-1", "evil", "1.0.0")}
+	loggedIn(t, api, readToken)
+
+	if got := run(t, namedResults...); got.code != 0 {
+		t.Fatalf("got %+v", got)
+	}
+}

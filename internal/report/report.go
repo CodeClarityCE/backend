@@ -114,6 +114,15 @@ func (r Report) AtOrAbove(severity string) int {
 	return n
 }
 
+// MaliciousPackages counts the package versions known to be malicious; one can have several advisories.
+func (r Report) MaliciousPackages() int {
+	seen := map[string]bool{}
+	for _, m := range r.Malicious {
+		seen[m.Package+"@"+m.Version] = true
+	}
+	return len(seen)
+}
+
 // excepted is true when every affected entry has an exception.
 func (f Finding) excepted() bool {
 	if len(f.Affected) == 0 {

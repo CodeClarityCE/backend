@@ -63,8 +63,8 @@ codeclarity results --format sarif --fail-on high > codeclarity.sarif
 - `--format cyclonedx` prints the analysis's SBOM as CycloneDX 1.6 JSON instead, with every workspace unless
   `--workspace` names one; `--component-name` and `--component-version` name the analysed software in it.
 - `results --fail-on <severity>` (`critical`, `high`, `medium`, `low` or `none`) still prints every finding, then exits
-  with code 3 when one is at or above that severity and has an affected entry no exception applies to. Every other
-  error exits with code 1.
+  with code 3 when one is at or above that severity and has an affected entry no exception applies to, or when a
+  package is known to be malicious, whatever the severity. Every other error exits with code 1.
 - An analysis can skip folders, such as one with a `package.json` but no lockfile, so findings may be missing.
   `analyze`, `results`, `licenses` and `explain` then list the first 20 with their reasons on stderr. With `--fail-on`,
   `results` also fails: with code 1, since code 3 means findings, or with code 3 when there are findings too.
