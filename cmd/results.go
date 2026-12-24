@@ -115,6 +115,14 @@ func results(cmd *cobra.Command, o resultsOptions) error {
 		return fmt.Errorf("reading the findings of analysis %s: %w", target.AnalysisID, err)
 	}
 	r := report.New(s.OrganizationID, target.ProjectID, analysis, findings)
+	// An SBOM alone does not show them.
+	if o.failOn != "" || !report.NeedsSBOM(o.format) {
+		malicious, err := readMalicious(cmd, client, s.OrganizationID, target, o.workspace)
+		if err != nil {
+			return err
+		}
+		r.AddMalicious(malicious)
+	}
 	if report.NeedsSBOM(o.format) {
 		workspaces := []string{o.workspace}
 		if !cmd.Flags().Changed("workspace") {

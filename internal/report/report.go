@@ -18,6 +18,8 @@ type Report struct {
 	AnalysisID     string    `json:"analysis_id"`
 	Status         string    `json:"status"`
 	Findings       []Finding `json:"findings"`
+	// Malicious is null when the instance does not report malicious packages.
+	Malicious []Malicious `json:"malicious_packages"`
 	// SBOM is read only for the formats that write it (NeedsSBOM).
 	SBOM *SBOM `json:"-"`
 }
@@ -38,6 +40,25 @@ type Affected struct {
 	Version string `json:"version"`
 	// Exception is the active exception this entry is excepted by, if any.
 	Exception *api.Exception `json:"exception,omitempty"`
+}
+
+// Malicious is one advisory that names a dependency version as malicious.
+type Malicious struct {
+	Advisory string `json:"advisory"`
+	Package  string `json:"package"`
+	Version  string `json:"version"`
+	Direct   bool   `json:"direct"`
+}
+
+// AddMalicious puts the API's malicious packages in the report; nil means the instance reports none.
+func (r *Report) AddMalicious(malicious []api.MaliciousPackage) {
+	if malicious == nil {
+		return
+	}
+	r.Malicious = []Malicious{}
+	for _, m := range malicious {
+		r.Malicious = append(r.Malicious, Malicious(m))
+	}
 }
 
 // New builds a report from the API's findings, keeping their order.

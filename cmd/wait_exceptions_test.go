@@ -49,8 +49,15 @@ func TestResultsWaitForExceptionsBeforeReadingFindings(t *testing.T) {
 	if n := api.count("GET", analysisRoute); n != 3 {
 		t.Fatalf("read the analysis %d times, want 3", n)
 	}
-	if last := api.requests[len(api.requests)-1]; !strings.HasSuffix(last, "/vulnerabilities") {
-		t.Fatalf("the last request was %s, not the findings", last)
+	read := false
+	for _, request := range api.requests {
+		read = read || strings.HasSuffix(request, "/vulnerabilities")
+		if read && strings.HasSuffix(request, analysisRoute) {
+			t.Fatalf("read the findings before the last wait: %v", api.requests)
+		}
+	}
+	if !read {
+		t.Fatalf("did not read the findings: %v", api.requests)
 	}
 }
 

@@ -56,6 +56,8 @@ codeclarity results --format sarif --fail-on high > codeclarity.sarif
   first line of `--manifest` (by default the first of `package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`,
   `composer.lock`, `package.json`, `composer.json` in the working directory, which should be the repository root).
   Upload it with `github/codeql-action/upload-sarif`.
+- Known malicious packages are listed apart from the findings: under `malicious_packages` in JSON, and on stderr for
+  every format but `cyclonedx`. An older instance does not report them: JSON then has `null`, and a warning says so.
 - Excepted findings stay in the output with their exception: JSON adds `exception` to each affected entry it applies to,
   and SARIF gives those results a suppression (`status: accepted`, justification `<kind>: <statement>`).
 - `--format cyclonedx` prints the analysis's SBOM as CycloneDX 1.6 JSON instead, with every workspace unless
