@@ -45,6 +45,9 @@ type fakeAPI struct {
 	findings []map[string]any
 	// beforeExceptions serves findings as an API without exceptions did: no show_excepted, no excepted.
 	beforeExceptions bool
+	// malicious are the malicious package advisories; maliciousStatus, when set, is the error they answer.
+	malicious       []map[string]any
+	maliciousStatus int
 	// sbom holds each workspace's dependencies; nil answers 404, as an analysis with no SBOM does.
 	sbom map[string][]map[string]any
 	// What the CLI sent.
@@ -160,6 +163,12 @@ func (f *fakeAPI) serve(w http.ResponseWriter, r *http.Request) {
 		reply(w, 200, map[string]any{"data": analysis})
 	case r.Method == http.MethodGet && (path == "/projects/project-1/analysis/analysis-1/vulnerabilities" || path == "/projects/"+linkedProject+"/analysis/analysis-1/vulnerabilities"):
 		f.replyFindings(w, r)
+	case r.Method == http.MethodGet && strings.HasSuffix(path, "/analysis/analysis-1/vulnerabilities/malicious-packages"):
+		if f.maliciousStatus != 0 {
+			reply(w, f.maliciousStatus, map[string]any{"error_message": "No malicious packages"})
+			return
+		}
+		reply(w, 200, map[string]any{"data": append([]map[string]any{}, f.malicious...)})
 	case r.Method == http.MethodGet && path == "/projects/project-1/analyses":
 		f.replyAnalyses(w, r)
 	case r.Method == http.MethodGet && path == "/projects/project-1/analysis/analysis-1/licenses":

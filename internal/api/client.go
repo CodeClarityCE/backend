@@ -350,3 +350,21 @@ func (c *Client) Findings(ctx context.Context, org, project, analysis, workspace
 	path := orgPath(org, "projects", project, "analysis", analysis, "vulnerabilities")
 	return all[Finding](ctx, c, path, url.Values{"workspace": {workspace}, "show_excepted": {"true"}})
 }
+
+// MaliciousPackage is one advisory that names a dependency version as malicious.
+type MaliciousPackage struct {
+	Advisory string `json:"AdvisoryId"`
+	Package  string `json:"AffectedDependency"`
+	Version  string `json:"AffectedVersion"`
+	Direct   bool   `json:"DirectDependency"`
+}
+
+// MaliciousPackages lists the known malicious packages of a workspace, which Findings leaves out.
+func (c *Client) MaliciousPackages(ctx context.Context, org, project, analysis, workspace string) ([]MaliciousPackage, error) {
+	var out struct {
+		Data []MaliciousPackage `json:"data"`
+	}
+	path := orgPath(org, "projects", project, "analysis", analysis, "vulnerabilities", "malicious-packages")
+	err := c.do(ctx, http.MethodGet, path, url.Values{"workspace": {workspace}}, nil, "", &out)
+	return out.Data, err
+}
